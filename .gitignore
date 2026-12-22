@@ -1,0 +1,13 @@
+/bin/
+/dist/
+/tools/
+/monitor-results.json
+*.log
+*.previous
+*.tmp
+last-sessions.json
+monitor-map.json
+split-window-bindings.json
+widget-position.txt
+saved-last-result.json
+last-before.json
