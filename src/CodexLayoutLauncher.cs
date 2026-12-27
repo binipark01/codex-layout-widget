@@ -4,10 +4,12 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
+[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
 [assembly:System.Reflection.AssemblyTitle("Codex 배치 복원")]
 [assembly:System.Reflection.AssemblyProduct("Codex 배치 복원")]
 class WidgetButton:Button {
@@ -51,9 +53,15 @@ class CodexWidget : Form {
  Dictionary<string,Button> slotButtons=new Dictionary<string,Button>();
  Dictionary<string,object> profile;
  Dictionary<string,object> layouts=new Dictionary<string,object>(),splitModes=new Dictionary<string,object>();
- Screen[] mapped=new Screen[3];
- void MapScreens(){
-  for(int i=0;i<3;i++)mapped[i]=MonitorMap.TryForNumber(i+1);
+ const int Columns=MonitorMap.Capacity;
+ Screen[] mapped;
+ int visibleColumns;
+ void MapScreens(){mapped=MonitorMap.MappedScreens();}
+ void ResizeGrid(){
+  // Keep the narrow three-column layout until the fourth display is needed.
+  visibleColumns=mapped[Columns-1]!=null || targets.Values.Any(w=>Convert.ToInt32(w["Monitor"])==Columns)?Columns:Columns-1;
+  ClientSize=new Size(64+visibleColumns*72,126);
+  using(var path=Round(new Rectangle(0,0,Width,Height),12)){Region=new Region(path);}
  }
  bool Single(int d,int m){object value;return layouts.TryGetValue(d+"/"+(m+1),out value)?Convert.ToString(value)=="Single":MonitorMap.Portrait(mapped[m]);}
  ContextMenuStrip choices;
@@ -88,14 +96,14 @@ class CodexWidget : Form {
  }
  CodexWidget() {
   try{Process.Start(new ProcessStartInfo(Path.Combine(dir,"SessionTracker.exe")){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden});}catch{}
-  Text="Codex 배치 복원";ClientSize=new Size(280,126);AutoScaleMode=AutoScaleMode.None;
+  Text="Codex 배치 복원";AutoScaleMode=AutoScaleMode.None;
   FormBorderStyle=FormBorderStyle.None;StartPosition=FormStartPosition.Manual;BackColor=bg;ForeColor=Color.White;
   Font=new Font("맑은 고딕",9);TopMost=true;DoubleBuffered=true;
-  Icon=new Icon(Path.Combine(dir,"CodexLayout.ico"));MapScreens();ReadProfile();
+  Icon=new Icon(Path.Combine(dir,"CodexLayout.ico"));MapScreens();ReadProfile();ResizeGrid();
   var apply=SmallButton("↻",7,5,24);apply.Font=new Font("Segoe UI Symbol",12);apply.AccessibleName="선택한 배치 복원";apply.Click+=(s,e)=>RunRestore();Controls.Add(apply);
   var close=SmallButton("×",33,5,22);close.AccessibleName="위젯 닫기";close.Click+=(s,e)=>Close();Controls.Add(close);
   tips=new ToolTip();tips.SetToolTip(this,"상단을 드래그해서 이동");tips.SetToolTip(close,"위젯 닫기");tips.SetToolTip(apply,"선택한 배치 복원");
-  for(int d=1;d<=3;d++)for(int m=0;m<3;m++)for(int s=0;s<2;s++){
+  for(int d=1;d<=3;d++)for(int m=0;m<Columns;m++)for(int s=0;s<2;s++){
    int desktop=d,monitor=m,slot=s;
    var b=new WidgetButton{Left=66+m*72+s*31,Top=34+(d-1)*29,Width=28,Height=22,BackColor=Color.FromArgb(29,34,43),Font=new Font("Segoe UI",8,FontStyle.Bold),TabStop=true,Cursor=Cursors.Hand};
    b.FlatAppearance.BorderSize=0;b.Click+=(sender,e)=>ShowChoices(desktop,monitor,slot,b);Controls.Add(b);slotButtons[Key(d,m,s)]=b;
@@ -109,7 +117,7 @@ class CodexWidget : Form {
  }
  void DisplaysChanged(object sender,EventArgs e){
   if(IsDisposed || !IsHandleCreated)return;
-  BeginInvoke((Action)(()=>{MapScreens();ReadProfile();RefreshSlots();Invalidate();}));
+  BeginInvoke((Action)(()=>{MapScreens();ReadProfile();ResizeGrid();RefreshSlots();LoadPosition();Invalidate();}));
  }
  Button SmallButton(string text,int x,int y,int width) {
   return new WidgetButton{Text=text,Left=x,Top=y,Width=width,Height=22,BackColor=bg,Fill=bg,Tint=muted,Stroke=bg,TabStop=true,Cursor=Cursors.Hand};
@@ -119,12 +127,11 @@ class CodexWidget : Form {
  protected override void OnMouseDown(MouseEventArgs e){base.OnMouseDown(e);if(e.Y<30)DragWidget(this,e);}
  protected override void OnLocationChanged(EventArgs e){base.OnLocationChanged(e);if(saveTimer!=null){saveTimer.Stop();saveTimer.Start();}}
  GraphicsPath Round(Rectangle r,int radius){var p=new GraphicsPath();int d=radius*2;p.AddArc(r.X,r.Y,d,d,180,90);p.AddArc(r.Right-d,r.Y,d,d,270,90);p.AddArc(r.Right-d,r.Bottom-d,d,d,0,90);p.AddArc(r.X,r.Bottom-d,d,d,90,90);p.CloseFigure();return p;}
- protected override void OnShown(EventArgs e){base.OnShown(e);using(var p=Round(new Rectangle(0,0,Width,Height),12)){Region=new Region(p);}}
  protected override void OnPaint(PaintEventArgs e) {
   base.OnPaint(e);var g=e.Graphics;g.SmoothingMode=SmoothingMode.AntiAlias;
   using(var p=Round(new Rectangle(0,0,Width-1,Height-1),12))using(var pen=new Pen(failed?Color.Salmon:sessionWarning?Color.Goldenrod:Color.FromArgb(65,74,88))){g.DrawPath(pen,p);}
   using(var font=new Font("맑은 고딕",8))using(var brush=new SolidBrush(muted)){
-   for(int monitor=0;monitor<3;monitor++){
+   for(int monitor=0;monitor<visibleColumns;monitor++){
     using(var panel=Round(new Rectangle(62+monitor*72,30,66,90),7))using(var fill=new SolidBrush(Color.FromArgb(29,34,43)))g.FillPath(fill,panel);
     TextRenderer.DrawText(g,mapped[monitor]==null?"미연결":"모니터 "+(monitor+1),font,new Rectangle(62+monitor*72,5,66,22),Color.FromArgb(192,200,213),TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
    }
@@ -135,21 +142,21 @@ class CodexWidget : Form {
  }
  void ReadProfile(){
   targets.Clear();layouts.Clear();splitModes.Clear();
-  for(int d=1;d<=3;d++)desktops[d]=new string[3,2];
+  for(int d=1;d<=3;d++)desktops[d]=new string[Columns,2];
   try{profile=new JavaScriptSerializer().Deserialize<Dictionary<string,object>>(File.ReadAllText(Path.Combine(dir,"saved-layout.json")));if(profile.ContainsKey("Layouts"))layouts=(Dictionary<string,object>)profile["Layouts"];if(profile.ContainsKey("SplitModes"))splitModes=(Dictionary<string,object>)profile["SplitModes"];foreach(var raw in (System.Collections.IEnumerable)profile["Windows"]){
    var w=(Dictionary<string,object>)raw;int d=Convert.ToInt32(w["Desktop"]);
-   if(!desktops.ContainsKey(d))desktops[d]=new string[3,2];
+   if(!desktops.ContainsKey(d))desktops[d]=new string[Columns,2];
    int cx=Convert.ToInt32(w["Left"])+Convert.ToInt32(w["Width"])/2,cy=Convert.ToInt32(w["Top"])+Convert.ToInt32(w["Height"])/2;
    var screen=Screen.FromPoint(new Point(cx,cy));
    int monitor=w.ContainsKey("Monitor")?Convert.ToInt32(w["Monitor"])-1:(MonitorMap.NumberOf(screen)-1);
-   if(monitor>=0&&monitor<3){screen=MonitorMap.TryForNumber(monitor+1)??screen;int slot=w.ContainsKey("Slot")?Convert.ToInt32(w["Slot"]):(cx<screen.Bounds.Left+screen.Bounds.Width/2?0:1);if(Single(d,monitor)){slot=0;w["Slot"]=0;}w["Monitor"]=monitor+1;w["Slot"]=slot;if(slot>=0&&slot<(Single(d,monitor)?1:2)){desktops[d][monitor,slot]=Convert.ToString(w["Mode"]);targets[Key(d,monitor,slot)]=w;}}
+   if(monitor>=0&&monitor<Columns){screen=mapped[monitor]??screen;int slot=w.ContainsKey("Slot")?Convert.ToInt32(w["Slot"]):(cx<screen.Bounds.Left+screen.Bounds.Width/2?0:1);if(Single(d,monitor)){slot=0;w["Slot"]=0;}w["Monitor"]=monitor+1;w["Slot"]=slot;if(slot>=0&&slot<(Single(d,monitor)?1:2)){desktops[d][monitor,slot]=Convert.ToString(w["Mode"]);targets[Key(d,monitor,slot)]=w;}}
   }}
   catch{failed=true;}
  }
  static string Key(int d,int m,int s){return d+":"+m+":"+s;}
- void RefreshSlots(){foreach(var d in desktops)for(int m=0;m<3;m++)for(int s=0;s<2;s++){
+ void RefreshSlots(){foreach(var d in desktops)for(int m=0;m<Columns;m++)for(int s=0;s<2;s++){
   Button b;if(!slotButtons.TryGetValue(Key(d.Key,m,s),out b))continue;string mode=d.Value[m,s];
-  bool single=Single(d.Key,m);b.Visible=!single||s==0;b.Width=single&&s==0?59:28;
+  bool single=Single(d.Key,m);b.Visible=m<visibleColumns&&(!single||s==0);b.Width=single&&s==0?59:28;
   b.Enabled=!restoring&&mapped[m]!=null;b.Text=mode==null?"–":(mode=="Codex"?"C":"G");
   var tile=(WidgetButton)b;
   tile.Fill=mode==null?Color.FromArgb(34,40,50):(mode=="Codex"?Color.FromArgb(38,56,81):Color.FromArgb(27,61,57));

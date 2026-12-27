@@ -15,17 +15,17 @@ Name "${APP}"
 OutFile "dist\CodexLayout-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\CodexLayoutWidget"
 SetCompressor /SOLID lzma
-BrandingText "Codex Layout Widget     1.0.0"
-VIProductVersion 1.0.0.0
+BrandingText "Codex Layout Widget     1.1.0"
+VIProductVersion 1.1.0.0
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "FileDescription" "${APP} 설치"
-VIAddVersionKey "FileVersion" "1.0.0"
+VIAddVersionKey "FileVersion" "1.1.0"
 VIAddVersionKey "LegalCopyright" "Codex Layout Widget"
 !define MUI_ICON "bin\CodexLayout.ico"
 !define MUI_UNICON "bin\CodexLayout.ico"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Codex 배치 복원 설치"
-!define MUI_WELCOMEPAGE_TEXT "현재 Windows 계정에 위젯을 설치합니다.$\r$\n$\r$\n최대 3대의 모니터와 가상 데스크톱 3개에서 Codex 창을 원하는 위치로 복원할 수 있습니다.$\r$\n$\r$\nWindows 11 x64 (24H2 이상 권장) 및 Microsoft Store 버전 Codex 앱 로그인이 필요합니다. 처음에는 위젯에서 사용할 창을 직접 선택하세요.$\r$\n$\r$\n이미 설치했다면 위젯을 닫고 진행하세요. 저장한 배치는 유지됩니다."
+!define MUI_WELCOMEPAGE_TEXT "현재 Windows 계정에 위젯을 설치합니다.$\r$\n$\r$\n최대 4대의 모니터와 가상 데스크톱 3개에서 Codex 창을 원하는 위치로 복원할 수 있습니다.$\r$\n$\r$\nWindows 11 x64 (24H2 이상 권장) 및 Microsoft Store 버전 Codex 앱 로그인이 필요합니다. 처음에는 위젯에서 사용할 창을 직접 선택하세요.$\r$\n$\r$\n이미 설치했다면 위젯을 닫고 진행하세요. 저장한 배치는 유지됩니다."
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -98,7 +98,7 @@ Section "배치 위젯 및 시작 메뉴 바로가기" Core
  CreateShortCut "$SMPROGRAMS\Codex Layout Widget\저장한 배치 바로 복원.lnk" "$INSTDIR\CodexLayout.exe" "--restore"
  CreateShortCut "$SMPROGRAMS\Codex Layout Widget\배치 위젯 사용법.lnk" "$INSTDIR\사용법.txt"
  WriteRegStr HKCU "${KEY}" "DisplayName" "${APP}"
- WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.0.0"
+ WriteRegStr HKCU "${KEY}" "DisplayVersion" "1.1.0"
  WriteRegStr HKCU "${KEY}" "InstallLocation" "$INSTDIR"
  WriteRegStr HKCU "${KEY}" "DisplayIcon" "$INSTDIR\CodexLayout.exe"
  WriteRegStr HKCU "${KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -200,4 +200,3 @@ Section "Uninstall"
  RMDir "$INSTDIR"
  DeleteRegKey HKCU "${KEY}"
 SectionEnd
-

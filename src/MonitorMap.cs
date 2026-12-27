@@ -10,6 +10,7 @@ using System.Web.Script.Serialization;
 
 // The widget labels are physical left-to-right slots. Device IDs are a fallback for partial topologies.
 public static class MonitorMap {
+ public const int Capacity=4;
  public class Entry {public int Number;public string Identity;public int Left,Top,Width,Height;}
  [StructLayout(LayoutKind.Sequential,CharSet=CharSet.Unicode)]struct Device {
   public int Size;[MarshalAs(UnmanagedType.ByValTStr,SizeConst=32)]public string Name;
@@ -27,30 +28,38 @@ public static class MonitorMap {
 
  public static int[] Resolve(Entry[] current,Entry[] saved){
   int[] result=new int[current.Length];
-  // Keep vacant slots on a temporary disconnect. On a new PC / full topology,
-  // use physical order. A stacked display sorts by height within the column.
-  if(current.Length<saved.Length && saved.Length<=3) {
+  // Match IDs on partial connections and when a fourth screen is added.
+  // Do not displace a saved slot when the extra display sits above another.
+  bool keepIds=current.Length<saved.Length ||
+               (current.Length>=Capacity && saved.Length>=Capacity-1);
+  if(keepIds && saved.Length<=Capacity) {
    var used=new HashSet<int>();
    for(int i=0;i<current.Length;i++){
     string id=current[i].Identity;
     if(String.IsNullOrWhiteSpace(id)||current.Count(x=>String.Equals(x.Identity,id,StringComparison.OrdinalIgnoreCase))!=1)continue;
-    var hits=saved.Where(x=>x!=null && x.Number>=1 && x.Number<=3 && String.Equals(x.Identity,id,StringComparison.OrdinalIgnoreCase)).ToArray();
+    var hits=saved.Where(x=>x!=null && x.Number>=1 && x.Number<=Capacity && String.Equals(x.Identity,id,StringComparison.OrdinalIgnoreCase)).ToArray();
     if(hits.Length==1 && used.Add(hits[0].Number))result[i]=hits[0].Number;
    }
    if(used.Count>0){
     foreach(int i in Ordered(current))if(result[i]==0){
-     int free=Enumerable.Range(1,3).FirstOrDefault(x=>!used.Contains(x));
+     int free=Enumerable.Range(1,Capacity).FirstOrDefault(x=>!used.Contains(x));
+     if(free==0)break;
      result[i]=free;used.Add(free);
     }
     return result;
    }
   }
   int number=1;
-  foreach(int i in Ordered(current).Take(3))result[i]=number++;
+  foreach(int i in Ordered(current).Take(Capacity))result[i]=number++;
   return result;
  }
  static IEnumerable<int> Ordered(Entry[] entries){
-  return Enumerable.Range(0,entries.Length).OrderBy(i=>entries[i].Left).ThenBy(i=>entries[i].Top).ThenBy(i=>entries[i].Identity,StringComparer.OrdinalIgnoreCase);
+  // On an unconfigured four-screen PC, number the primary row first.
+  return Enumerable.Range(0,entries.Length)
+    .OrderBy(i=>entries.Length>=Capacity && entries[i].Height>0 &&
+                (entries[i].Top>0 || entries[i].Top+entries[i].Height<=0)?1:0)
+    .ThenBy(i=>entries[i].Left).ThenBy(i=>entries[i].Top)
+    .ThenBy(i=>entries[i].Identity,StringComparer.OrdinalIgnoreCase);
  }
  public static bool Portrait(Screen s){return s!=null && s.Bounds.Height>s.Bounds.Width;}
  static Entry[] LoadMap(){
@@ -83,9 +92,14 @@ public static class MonitorMap {
     current[i].Number=numbers[i];
     if(numbers[i]>0)result.Add(numbers[i],screens[i]);
    }
-   if(current.Length>=saved.Length && current.Length<=3)SaveFullMap(current);else lastSnapshot=null;
+   if(current.Length>=saved.Length && current.Length<=Capacity)SaveFullMap(current);else lastSnapshot=null;
    return result;
   }
+ }
+ public static Screen[] MappedScreens(){
+  var screens=new Screen[Capacity];
+  foreach(var pair in Snapshot())screens[pair.Key-1]=pair.Value;
+  return screens;
  }
  public static void Initialize(){Snapshot();}
  public static Screen TryForNumber(int number){
